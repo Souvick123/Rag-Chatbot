@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAG Chatbot</title>
+  <style>
+    /* ── Reset & Base ───────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0f1117;
+      --surface:   #1a1d27;
+      --surface2:  #22273a;
+      --border:    #2e3347;
+      --accent:    #6c63ff;
+      --accent-h:  #8b85ff;
+      --user-bg:   #6c63ff;
+      --bot-bg:    #22273a;
+      --text:      #e8eaf0;
+      --muted:     #7b80a0;
+      --green:     #4ade80;
+      --red:       #f87171;
+      --radius:    14px;
+      --font:      'Inter', system-ui, sans-serif;
+    }
+
+    html, body { height: 100%; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 36px; height: 36px;
+      background: var(--accent);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    .brand h1 {
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+
+    .brand span {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    /* ── Health Pill ─────────────────────────────────────────────────────── */
+    #health-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.3s;
+    }
+
+    #health-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.3s;
+    }
+
+    #health-pill.online  #health-dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    #health-pill.offline #health-dot { background: var(--red);   box-shadow: 0 0 6px var(--red); }
+    #health-pill.online  #health-text { color: var(--green); }
+    #health-pill.offline #health-text { color: var(--red); }
+
+    /* ── Header Actions ──────────────────────────────────────────────────── */
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    .pill-btn:hover { background: var(--border); border-color: var(--accent); }
+    .pill-btn svg   { width: 14px; height: 14px; }
+
+    /* ── Stats Bar ───────────────────────────────────────────────────────── */
+    #stats-bar {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 8px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    #stats-bar span b { color: var(--text); }
+
+    /* ── Chat Area ───────────────────────────────────────────────────────── */
+    #chat-window {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scroll-behavior: smooth;
+    }
+
+    #chat-window::-webkit-scrollbar { width: 5px; }
+    #chat-window::-webkit-scrollbar-track { background: transparent; }
+    #chat-window::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* ── Message Bubbles ─────────────────────────────────────────────────── */
+    .msg-row {
+      display: flex;
+      gap: 10px;
+      max-width: 780px;
+      animation: fadeUp 0.25s ease;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-row.user { margin-left: auto; flex-direction: row-reverse; }
+
+    .avatar {
+      width: 32px; height: 32px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .avatar.user-av { background: var(--user-bg); }
+    .avatar.bot-av  { background: var(--surface2); border: 1px solid var(--border); }
+
+    .bubble {
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      font-size: 14.5px;
+      line-height: 1.65;
+      max-width: 100%;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .user .bubble {
+      background: var(--user-bg);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .bot .bubble {
+      background: var(--bot-bg);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    /* ── Typing Indicator ────────────────────────────────────────────────── */
+    .typing-dots {
+      display: flex;
+      gap: 5px;
+      padding: 14px 18px;
+      background: var(--bot-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      border-bottom-left-radius: 4px;
+      width: fit-content;
+    }
+
+    .typing-dots span {
+      width: 7px; height: 7px;
+      background: var(--muted);
+      border-radius: 50%;
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+
+    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      0%, 60%, 100% { transform: translateY(0); }
+      30%            { transform: translateY(-6px); }
+    }
+
+    /* ── Empty State ─────────────────────────────────────────────────────── */
+    #empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    #empty-state .empty-icon {
+      font-size: 48px;
+      margin-bottom: 16px;
+      display: block;
+      opacity: 0.4;
+    }
+
+    #empty-state h2 { font-size: 18px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+    #empty-state p  { font-size: 13.5px; }
+
+    /* ── Suggestions ─────────────────────────────────────────────────────── */
+    #suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 18px;
+    }
+
+    .suggestion {
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      pointer-events: all;
+    }
+
+    .suggestion:hover { border-color: var(--accent); background: var(--surface); }
+
+    /* ── Input Bar ───────────────────────────────────────────────────────── */
+    #input-area {
+      padding: 16px 24px 20px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    #input-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      transition: border-color 0.2s;
+    }
+
+    #input-wrap:focus-within { border-color: var(--accent); }
+
+    #question {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 14.5px;
+      font-family: var(--font);
+      resize: none;
+      max-height: 140px;
+      line-height: 1.5;
+    }
+
+    #question::placeholder { color: var(--muted); }
+
+    #send-btn {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      background: var(--accent);
+      border: none;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    #send-btn:hover   { background: var(--accent-h); }
+    #send-btn:active  { transform: scale(0.94); }
+    #send-btn:disabled { background: var(--border); cursor: not-allowed; }
+
+    #send-btn svg { width: 16px; height: 16px; color: #fff; }
+
+    #input-hint {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 7px;
+      text-align: right;
+    }
+
+    /* ── Toast ───────────────────────────────────────────────────────────── */
+    #toast {
+      position: fixed;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 0.3s, transform 0.3s;
+      pointer-events: none;
+      z-index: 99;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ── Sync Modal ──────────────────────────────────────────────────────── */
+    #modal-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.55);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #modal-overlay.open { display: flex; }
+
+    #modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+      width: 420px;
+      max-width: 92vw;
+      animation: fadeUp 0.2s ease;
+    }
+
+    #modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+    #modal p  { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+
+    #modal label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 6px; }
+
+    #modal input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+      margin-bottom: 18px;
+      font-family: var(--font);
+    }
+
+    #modal input:focus { border-color: var(--accent); }
+
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+    .btn {
+      padding: 9px 18px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      transition: opacity 0.2s;
+    }
+
+    .btn:hover { opacity: 0.85; }
+    .btn-ghost { background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    #sync-status {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      min-height: 18px;
+    }
+
+    /* ── Scrollbar for Firefox ───────────────────────────────────────────── */
+    #chat-window { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────────────────────────────────────── -->
+<header>
+  <div class="brand">
+    <div class="brand-icon">🤖</div>
+    <div>
+      <h1>RAG Chatbot</h1>
+      <span>Powered by Ollama · llama3 · ChromaDB</span>
+    </div>
+  </div>
+
+  <div class="header-right">
+    <button class="pill-btn" id="sync-btn" title="Sync Google Drive documents">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+      </svg>
+      Sync Drive
+    </button>
+
+    <div id="health-pill">
+      <div id="health-dot"></div>
+      <span id="health-text">Checking…</span>
+    </div>
+  </div>
+</header>
+
+<!-- ── Stats Bar ────────────────────────────────────────────────────────────── -->
+<div id="stats-bar">
+  <span>📄 Documents: <b id="stat-docs">—</b></span>
+  <span>🧩 Chunks: <b id="stat-chunks">—</b></span>
+  <span>🧠 Model: <b id="stat-model">—</b></span>
+  <span>🔢 Embeddings: <b id="stat-embed">—</b></span>
+</div>
+
+<!-- ── Chat Window ───────────────────────────────────────────────────────────── -->
+<div id="chat-window">
+  <div id="empty-state">
+    <span class="empty-icon">💬</span>
+    <h2>Ask anything about your documents</h2>
+    <p>Sync your Google Drive files first, then start chatting.</p>
+    <div id="suggestions">
+      <button class="suggestion">What are the key highlights?</button>
+      <button class="suggestion">Summarise the main topics</button>
+      <button class="suggestion">List all names mentioned</button>
+      <button class="suggestion">What skills are listed?</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Input Bar ─────────────────────────────────────────────────────────────── -->
+<div id="input-area">
+  <div id="input-wrap">
+    <textarea id="question" rows="1" placeholder="Ask a question about your documents…"></textarea>
+    <button id="send-btn" title="Send">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+    </button>
+  </div>
+  <div id="input-hint">Press <kbd>Enter</kbd> to send · <kbd>Shift+Enter</kbd> for new line</div>
+</div>
+
+<!-- ── Toast ─────────────────────────────────────────────────────────────────── -->
+<div id="toast"></div>
+
+<!-- ── Sync Modal ────────────────────────────────────────────────────────────── -->
+<div id="modal-overlay">
+  <div id="modal">
+    <h2>🔄 Sync Google Drive</h2>
+    <p>Indexes all supported files (PDF, DOCX, TXT, Google Docs) into ChromaDB.
+       Leave the folder ID blank to sync your entire Drive.</p>
+    <label for="folder-input">Folder ID (optional)</label>
+    <input id="folder-input" type="text" placeholder="e.g. 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms" />
+    <div id="sync-status"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="modal-cancel">Cancel</button>
+      <button class="btn btn-primary" id="modal-confirm">Start Sync</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const BASE = '';   // same origin
+
+  // ── Elements ───────────────────────────────────────────────────────────────
+  const chatWindow   = document.getElementById('chat-window');
+  const emptyState   = document.getElementById('empty-state');
+  const questionEl   = document.getElementById('question');
+  const sendBtn      = document.getElementById('send-btn');
+  const healthPill   = document.getElementById('health-pill');
+  const healthText   = document.getElementById('health-text');
+  const statDocs     = document.getElementById('stat-docs');
+  const statChunks   = document.getElementById('stat-chunks');
+  const statModel    = document.getElementById('stat-model');
+  const statEmbed    = document.getElementById('stat-embed');
+  const toastEl      = document.getElementById('toast');
+  const modalOverlay = document.getElementById('modal-overlay');
+  const syncBtn      = document.getElementById('sync-btn');
+  const modalCancel  = document.getElementById('modal-cancel');
+  const modalConfirm = document.getElementById('modal-confirm');
+  const folderInput  = document.getElementById('folder-input');
+  const syncStatus   = document.getElementById('sync-status');
+
+  let busy = false;
+
+  // ── Toast ──────────────────────────────────────────────────────────────────
+  function toast(msg, duration = 3000) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(() => toastEl.classList.remove('show'), duration);
+  }
+
+  // ── Auto-resize textarea ───────────────────────────────────────────────────
+  questionEl.addEventListener('input', () => {
+    questionEl.style.height = 'auto';
+    questionEl.style.height = Math.min(questionEl.scrollHeight, 140) + 'px';
+  });
+
+  // ── Health check ───────────────────────────────────────────────────────────
+  async function checkHealth() {
+    try {
+      const r = await fetch(`${BASE}/health`);
+      const d = await r.json();
+      healthPill.className = 'online';
+      healthText.textContent = 'Online';
+      statModel.textContent = d.llm || '—';
+      statEmbed.textContent = d.embeddings || '—';
+    } catch {
+      healthPill.className = 'offline';
+      healthText.textContent = 'Offline';
+    }
+  }
+
+  // ── Stats ──────────────────────────────────────────────────────────────────
+  async function loadStats() {
+    try {
+      const r = await fetch(`${BASE}/documents/stats`);
+      const d = await r.json();
+      statDocs.textContent   = d.total_documents ?? '0';
+      statChunks.textContent = d.total_chunks    ?? '0';
+    } catch {
+      statDocs.textContent = statChunks.textContent = '—';
+    }
+  }
+
+  // ── Append message ─────────────────────────────────────────────────────────
+  function appendMessage(role, text) {
+    emptyState.style.display = 'none';
+
+    const row = document.createElement('div');
+    row.className = `msg-row ${role}`;
+
+    const avatar = document.createElement('div');
+    avatar.className = `avatar ${role === 'user' ? 'user-av' : 'bot-av'}`;
+    avatar.textContent = role === 'user' ? '🧑' : '🤖';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+
+    row.appendChild(avatar);
+    row.appendChild(bubble);
+    chatWindow.appendChild(row);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+    return bubble;
+  }
+
+  // ── Typing indicator ───────────────────────────────────────────────────────
+  function showTyping() {
+    emptyState.style.display = 'none';
+    const row = document.createElement('div');
+    row.className = 'msg-row bot';
+    row.id = 'typing-row';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar bot-av';
+    avatar.textContent = '🤖';
+
+    const dots = document.createElement('div');
+    dots.className = 'typing-dots';
+    dots.innerHTML = '<span></span><span></span><span></span>';
+
+    row.appendChild(avatar);
+    row.appendChild(dots);
+    chatWindow.appendChild(row);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+  }
+
+  function hideTyping() {
+    const el = document.getElementById('typing-row');
+    if (el) el.remove();
+  }
+
+  // ── Send message ───────────────────────────────────────────────────────────
+  async function sendMessage() {
+    const question = questionEl.value.trim();
+    if (!question || busy) return;
+
+    busy = true;
+    sendBtn.disabled = true;
+    questionEl.value = '';
+    questionEl.style.height = 'auto';
+
+    appendMessage('user', question);
+    showTyping();
+
+    try {
+      const r = await fetch(`${BASE}/chat/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+      });
+
+      hideTyping();
+
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        appendMessage('bot', `⚠️ Error ${r.status}: ${err.detail || 'Something went wrong.'}`);
+      } else {
+        const data = await r.json();
+        appendMessage('bot', data.answer);
+      }
+    } catch (e) {
+      hideTyping();
+      appendMessage('bot', '⚠️ Could not reach the server. Is the API running?');
+    }
+
+    busy = false;
+    sendBtn.disabled = false;
+    questionEl.focus();
+  }
+
+  // ── Send on Enter ──────────────────────────────────────────────────────────
+  questionEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  sendBtn.addEventListener('click', sendMessage);
+
+  // ── Suggestions ────────────────────────────────────────────────────────────
+  document.querySelectorAll('.suggestion').forEach(btn => {
+    btn.addEventListener('click', () => {
+      questionEl.value = btn.textContent;
+      sendMessage();
+    });
+  });
+
+  // ── Sync modal ─────────────────────────────────────────────────────────────
+  syncBtn.addEventListener('click', () => {
+    syncStatus.textContent = '';
+    folderInput.value = '';
+    modalOverlay.classList.add('open');
+    folderInput.focus();
+  });
+
+  modalCancel.addEventListener('click', () => modalOverlay.classList.remove('open'));
+
+  modalOverlay.addEventListener('click', e => {
+    if (e.target === modalOverlay) modalOverlay.classList.remove('open');
+  });
+
+  modalConfirm.addEventListener('click', async () => {
+    modalConfirm.disabled = true;
+    modalConfirm.textContent = 'Syncing…';
+    syncStatus.textContent = '⏳ Connecting to Google Drive…';
+
+    try {
+      const body = { folder_id: folderInput.value.trim() || null };
+      const r = await fetch(`${BASE}/documents/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const d = await r.json();
+
+      if (r.ok) {
+        syncStatus.textContent = `✅ ${d.message}`;
+        await loadStats();
+        setTimeout(() => modalOverlay.classList.remove('open'), 1800);
+        toast(`Sync complete — ${d.files_processed} file(s) indexed.`);
+      } else {
+        syncStatus.textContent = `❌ ${d.detail || 'Sync failed.'}`;
+      }
+    } catch {
+      syncStatus.textContent = '❌ Network error — check the server logs.';
+    }
+
+    modalConfirm.disabled = false;
+    modalConfirm.textContent = 'Start Sync';
+  });
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+  checkHealth();
+  loadStats();
+  setInterval(checkHealth, 10_000);   // re-check every 10 s
+  setInterval(loadStats,   30_000);   // refresh stats every 30 s
+
+  questionEl.focus();
+</script>
+</body>
+</html>
